@@ -65,7 +65,7 @@ function callWhisper(audioBuffer: Buffer): Promise<{ transcript: string; languag
     form.append('file', audioBuffer, { filename: 'audio.wav', contentType: 'audio/wav' });
     form.append('model', 'whisper-1');
     form.append('response_format', 'verbose_json'); // get language detection
-    form.append('prompt', 'Airtel customer care. Hindi, English, or Hinglish.');
+    form.append('prompt', 'Ranveer Verma portfolio assistant. Questions may be about resume, projects, GitHub repositories, skills, experience, research work, internships, commit history, and source code.');
 
     const req = https.request({
       hostname: 'api.openai.com',

@@ -5,7 +5,7 @@ import { llmService } from '../services/llmService';
 import { ttsService } from '../services/ttsService';
 import { interruptHandler } from './interruptHandler';
 
-const GREETING = 'Namaste! Main Aria hoon, aapki Airtel assistant. Main aapki help kar sakti hoon data balance, recharge, bill payment, network issues, aur plan upgrade mein. Aap kya jaanna chahte hain?';
+const GREETING = "Hi! I'm Ranveer Verma's AI assistant. I can answer questions about Ranveer's experience, projects, research work, GitHub repositories, technical skills, and development journey. How can I help you today?";
 
 // Generation counter per session — incremented on every new request or abort.
 // Any async work checks its captured generation against current; if stale, it stops.

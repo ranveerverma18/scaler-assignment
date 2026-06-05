@@ -1,7 +1,7 @@
 import { ServerMessage } from '@voice-agent/shared';
 import { useAgentStore } from '../store/agentStore';
 
-const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8080/ws';
+const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:8081/ws';
 
 let ws: WebSocket | null = null;
 let currentAssistantMsgId: string | null = null;

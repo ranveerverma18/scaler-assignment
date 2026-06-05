@@ -18,7 +18,7 @@ function getState(sessionId: string): InterruptState {
     states.set(sessionId, {
       isSpeaking: false,
       userSpeakingStart: null,
-      interruptThresholdMs: 500,
+      interruptThresholdMs: 1500,
     });
   }
   return states.get(sessionId)!;

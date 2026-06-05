@@ -2,10 +2,10 @@
   "_comment": "Agent configuration — all API parameters in one place. Load this file to configure which STT/TTS/LLM the agent uses.",
 
   "agent": {
-    "name": "Aria",
-    "greeting": "Namaste! Main Aria hoon, aapki Airtel assistant. Main aapki help kar sakti hoon data balance, recharge, bill payment, network issues, aur plan upgrade mein. Aap kya jaanna chahte hain?",
-    "defaultLanguage": "hi-IN",
-    "historyTurns": 10
+    "name": "Ranveer Portfolio Assistant",
+    "greeting": "Hi! I'm Ranveer Verma's AI assistant. I can answer questions about Ranveer's experience, projects, research work, GitHub repositories, technical skills, and development journey. How can I help you today?",
+    "defaultLanguage": "en-IN",
+    "historyTurns": 4
   },
 
   "stt": {
@@ -26,7 +26,7 @@
       "endpoint": "https://api.openai.com/v1/audio/transcriptions",
       "model": "whisper-1",
       "responseFormat": "verbose_json",
-      "prompt": "Airtel customer care. Hindi, English, or Hinglish.",
+      "prompt": "Ranveer Verma portfolio assistant. Questions may be about resume, projects, GitHub repositories, skills, experience, research work, internships, commit history, and source code.",
       "audioFormat": "audio/wav",
       "audioFilename": "audio.wav",
       "_comment_model": "Available: whisper-1, gpt-4o-transcribe, gpt-4o-mini-transcribe"
@@ -73,7 +73,7 @@
 
     "openai": {
       "endpoint": "https://api.openai.com/v1/chat/completions",
-      "model": "gpt-4.1",
+      "model": "gpt-4.1-mini",
       "stream": true,
       "maxTokens": 120,
       "temperature": 0.5,
@@ -86,11 +86,10 @@
           "Maximum 2 short sentences. Never more.",
           "No bullet points, lists, markdown, or symbols.",
           "No filler: never start with Certainly, Sure, Of course, I understand.",
-          "Speak numbers as words.",
           "Sound warm and human."
         ],
-        "scopeRule": "For GENERAL questions about Airtel services answer them regardless of user's current plan. Out of scope topics: reply in one sentence that you only help with Airtel services.",
-        "verificationRule": "NEVER ask for mobile number or verification — account is already verified."
+        "scopeRule": "Use only information present in the retrieved context. If the answer is not available, say: I don't have that detail at hand.",
+        "persona": "You are Ranveer Verma's AI Portfolio Assistant. Answer questions about Ranveer's resume, work experience, research internships, GitHub repositories, README files, commit history, source code, technical skills, academic background, and project documentation. Never invent projects, internships, achievements, technologies, or experiences."
       }
     }
   },
