@@ -16,16 +16,20 @@ export function useVoiceRecorder() {
   const vadRef          = useRef<{ start: () => Promise<void>; destroy: () => Promise<void> } | null>(null);
   const greetedRef      = useRef(false);
   const bargeInTimeRef  = useRef(0);
-  const agentStartedSpeakingAt = useRef(0); // timestamp when agent started speaking
+  const agentStartedSpeakingAt = useRef(0);
+  const agentStoppedSpeakingAt  = useRef(0);
   const currentSegmentIsBargeIn = useRef(false);
   const agentStatusRef  = useRef('idle');
   agentStatusRef.current = useAgentStore((s) => s.status);
 
-  // Track when agent starts speaking to apply echo mute window
+  // Track when agent starts AND stops speaking for echo mute window
   const prevStatus = useRef('idle');
   const agentStatus = useAgentStore((s) => s.status);
   if (prevStatus.current !== 'speaking' && agentStatus === 'speaking') {
     agentStartedSpeakingAt.current = Date.now();
+  }
+  if (prevStatus.current === 'speaking' && agentStatus !== 'speaking') {
+    agentStoppedSpeakingAt.current = Date.now();
   }
   prevStatus.current = agentStatus;
 
@@ -69,12 +73,15 @@ export function useVoiceRecorder() {
           const isAgentActive = status === 'speaking' || status === 'processing';
           const sinceLastBargeIn = Date.now() - bargeInTimeRef.current;
           const inCooldown = sinceLastBargeIn < BARGE_IN_COOLDOWN_MS;
-          // Echo mute: ignore VAD for 1.5s after agent starts speaking (echo delay)
-          const sinceAgentStarted = Date.now() - agentStartedSpeakingAt.current;
-          const inEchoWindow = sinceAgentStarted < 1500;
+          // Echo mute: ignore VAD while agent is speaking OR within 1200ms after it stops
+          const sinceAgentStopped = Date.now() - agentStoppedSpeakingAt.current;
+          const inEchoWindow = isAgentActive || sinceAgentStopped < 1200;
 
-          if (isAgentActive && inEchoWindow) {
-            // Likely echo from speakers — ignore silently
+          if (inEchoWindow && !isAgentActive) {
+            // Post-speech echo tail — ignore silently
+            currentSegmentIsBargeIn.current = true;
+          } else if (isAgentActive && (Date.now() - agentStartedSpeakingAt.current) < 1500) {
+            // Within first 1500ms of agent speaking — likely echo, ignore
             currentSegmentIsBargeIn.current = true;
           } else if (isAgentActive) {
             console.log('[vad] 🛑 Barge-in — interrupting agent');

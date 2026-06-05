@@ -92,7 +92,12 @@ export function connectWS(): void {
     store.setConnected(false);
     store.setStatus('idle');
     store.pushDebug('ws', 'Disconnected — reconnecting in 3s');
-    reconnectTimer = setTimeout(connectWS, 3000);
+    // Clear existing timer before scheduling new one to avoid stacking
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    reconnectTimer = setTimeout(() => {
+      // Only reconnect if not already open
+      if (!ws || ws.readyState === WebSocket.CLOSED) connectWS();
+    }, 3000);
   };
 
   ws.onerror = () => store.pushDebug('ws', 'Connection error');

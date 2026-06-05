@@ -1,5 +1,6 @@
 import { EventEmitter } from 'events';
 import { TTSChunkPayload } from '@voice-agent/shared';
+import https from 'https';
 
 export interface TTSAdapter {
   synthesize(sessionId: string, sentence: string, sentenceIndex: number, lang?: string): Promise<void>;
@@ -8,19 +9,11 @@ export interface TTSAdapter {
   on(event: 'done',  listener: (sessionId: string, sentenceIndex: number) => void): this;
 }
 
-const SARVAM_TTS_URL = 'https://api.sarvam.ai/text-to-speech';
-const MODEL = 'bulbul:v2';
+// ElevenLabs Flash v2.5 — lowest latency model, streaming PCM output
+const ELEVENLABS_VOICE_ID = process.env.ELEVENLABS_VOICE_ID || 'JBFqnCBsd6RMkjVDRZzb'; // George — clear, professional
+const ELEVENLABS_MODEL    = 'eleven_flash_v2_5';
 
-function detectLang(text: string): { language: string; speaker: string } {
-  const devanagari = (text.match(/[\u0900-\u097F]/g) || []).length;
-  const total = text.replace(/\s/g, '').length;
-  return (total > 0 && devanagari / total > 0.3)
-    ? { language: 'hi-IN', speaker: 'arya' }
-    : { language: 'en-IN', speaker: 'arya' };
-}
-
-export class SarvamTTSService extends EventEmitter implements TTSAdapter {
-  // One AbortController per session — abort() cancels the in-flight fetch immediately
+export class ElevenLabsTTSService extends EventEmitter implements TTSAdapter {
   private controllers = new Map<string, AbortController>();
 
   abort(sessionId: string): void {
@@ -28,11 +21,11 @@ export class SarvamTTSService extends EventEmitter implements TTSAdapter {
     if (ctrl) {
       ctrl.abort();
       this.controllers.delete(sessionId);
-      console.log(`[tts] ✂ HTTP request aborted for ${sessionId.slice(0, 8)}`);
+      console.log(`[tts] ✂ Aborted for ${sessionId.slice(0, 8)}`);
     }
   }
 
-  async synthesize(sessionId: string, sentence: string, sentenceIndex: number, lang?: string): Promise<void> {
+  async synthesize(sessionId: string, sentence: string, sentenceIndex: number): Promise<void> {
     const text = sentence.trim();
     if (!text) return;
 
@@ -41,61 +34,84 @@ export class SarvamTTSService extends EventEmitter implements TTSAdapter {
     this.controllers.set(sessionId, ctrl);
 
     const t0 = Date.now();
-    // Use passed lang if available, otherwise detect from text
-    const detected = detectLang(text);
-    const language = lang ?? detected.language;
-    const speaker = detected.speaker;
-    console.log(`[tts] [${sentenceIndex}] lang=${language} "${text.slice(0, 60)}"`);
+    console.log(`[tts] [${sentenceIndex}] "${text.slice(0, 60)}"`);
 
-    try {
-      const response = await fetch(SARVAM_TTS_URL, {
+    const body = JSON.stringify({
+      text,
+      model_id: ELEVENLABS_MODEL,
+      voice_settings: { stability: 0.5, similarity_boost: 0.75, speed: 1.1 },
+      output_format: 'mp3_44100_128',
+    });
+
+    return new Promise((resolve) => {
+      const req = https.request({
+        hostname: 'api.elevenlabs.io',
+        path: `/v1/text-to-speech/${ELEVENLABS_VOICE_ID}`,
         method: 'POST',
-        signal: ctrl.signal,   // ← abort signal wired in
         headers: {
           'Content-Type': 'application/json',
-          'api-subscription-key': process.env.SARVAM_API_KEY!,
+          'xi-api-key': process.env.ELEVENLABS_API_KEY!,
+          'Content-Length': Buffer.byteLength(body),
         },
-        body: JSON.stringify({
-          inputs: [text],
-          target_language_code: language,
-          speaker,
-          pitch: 0,
-          pace: 1.05,
-          loudness: 1.5,
-          speech_sample_rate: 22050,
-          enable_preprocessing: true,
-          model: MODEL,
-        }),
+      }, (res) => {
+        if (res.statusCode !== 200) {
+          let err = '';
+          res.on('data', (c: Buffer) => err += c.toString());
+          res.on('end', () => {
+            console.error(`[tts] ElevenLabs ${res.statusCode}: ${err}`);
+            this.controllers.delete(sessionId);
+            this.emit('done', sessionId, sentenceIndex);
+            resolve();
+          });
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+
+        res.on('data', (chunk: Buffer) => {
+          if (ctrl.signal.aborted) return;
+          chunks.push(chunk);
+        });
+
+        res.on('end', () => {
+          this.controllers.delete(sessionId);
+          if (ctrl.signal.aborted) {
+            console.log(`[tts] [${sentenceIndex}] aborted`);
+            this.emit('done', sessionId, sentenceIndex);
+            resolve();
+            return;
+          }
+
+          const audioBase64 = Buffer.concat(chunks).toString('base64');
+          console.log(`[tts] ✓ [${sentenceIndex}] ${Date.now() - t0}ms, ${Buffer.concat(chunks).length} bytes`);
+          this.emit('chunk', sessionId, { audioBase64, chunkIndex: 0, sentenceIndex, text } as TTSChunkPayload);
+          this.emit('done', sessionId, sentenceIndex);
+          resolve();
+        });
+
+        res.on('error', (err) => {
+          this.controllers.delete(sessionId);
+          console.error(`[tts] Error[${sentenceIndex}]:`, err);
+          this.emit('done', sessionId, sentenceIndex);
+          resolve();
+        });
       });
 
-      if (!response.ok) {
-        const err = await response.text();
-        throw new Error(`Sarvam ${response.status}: ${err}`);
-      }
-
-      const json = await response.json() as { audios: string[] };
-      const audioBase64 = json.audios?.[0];
-      if (!audioBase64) throw new Error('No audio in Sarvam response');
-
-      // Check if aborted after response arrived
-      if (ctrl.signal.aborted) return;
-      this.controllers.delete(sessionId);
-
-      console.log(`[tts] ✓ [${sentenceIndex}] ${Date.now() - t0}ms, ${Buffer.from(audioBase64, 'base64').length} bytes`);
-      this.emit('chunk', sessionId, { audioBase64, chunkIndex: 0, sentenceIndex, text } as TTSChunkPayload);
-      this.emit('done', sessionId, sentenceIndex);
-    } catch (err: unknown) {
-      this.controllers.delete(sessionId);
-      // AbortError is expected on interrupt — don't log as error
-      if (err instanceof Error && err.name === 'AbortError') {
-        console.log(`[tts] [${sentenceIndex}] aborted`);
+      req.on('error', (err) => {
+        this.controllers.delete(sessionId);
+        if ((err as NodeJS.ErrnoException).code === 'ECONNRESET' || ctrl.signal.aborted) {
+          console.log(`[tts] [${sentenceIndex}] aborted`);
+        } else {
+          console.error(`[tts] Request error[${sentenceIndex}]:`, err);
+        }
         this.emit('done', sessionId, sentenceIndex);
-        return;
-      }
-      console.error(`[tts] Error[${sentenceIndex}]:`, err);
-      this.emit('done', sessionId, sentenceIndex);
-    }
+        resolve();
+      });
+
+      req.write(body);
+      req.end();
+    });
   }
 }
 
-export const ttsService = new SarvamTTSService();
+export const ttsService = new ElevenLabsTTSService();

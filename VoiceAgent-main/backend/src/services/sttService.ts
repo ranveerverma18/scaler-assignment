@@ -27,45 +27,15 @@ function isHallucination(text: string): boolean {
   return false;
 }
 
-// ── Sarvam STT (primary — better for Hindi/Hinglish) ──────────────────────
-function callSarvam(audioBuffer: Buffer, langHint?: string): Promise<{ transcript: string; language: string }> {
-  return new Promise((resolve, reject) => {
-    const form = new FormData();
-    form.append('file', audioBuffer, { filename: 'audio.wav', contentType: 'audio/wav' });
-    form.append('model', 'saarika:v2.5');
-    // Use language hint from previous turn if available — improves accuracy
-    if (langHint) form.append('language_code', langHint);
-
-    const req = https.request({
-      hostname: 'api.sarvam.ai',
-      path: '/speech-to-text',
-      method: 'POST',
-      headers: { ...form.getHeaders(), 'api-subscription-key': process.env.SARVAM_API_KEY! },
-    }, (res) => {
-      let data = '';
-      res.on('data', c => data += c);
-      res.on('end', () => {
-        if (res.statusCode === 200) {
-          const json = JSON.parse(data) as { transcript: string; language_code: string };
-          resolve({ transcript: json.transcript?.trim() ?? '', language: json.language_code ?? 'hi-IN' });
-        } else {
-          reject(new Error(`Sarvam STT ${res.statusCode}: ${data}`));
-        }
-      });
-    });
-    req.on('error', reject);
-    form.pipe(req);
-  });
-}
-
-// ── Whisper (fallback — better for pure English) ───────────────────────────
+// ── Whisper (English only) ────────────────────────────────────────────────
 function callWhisper(audioBuffer: Buffer): Promise<{ transcript: string; language: string }> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append('file', audioBuffer, { filename: 'audio.wav', contentType: 'audio/wav' });
     form.append('model', 'whisper-1');
-    form.append('response_format', 'verbose_json'); // get language detection
-    form.append('prompt', 'Ranveer Verma portfolio assistant. Questions may be about resume, projects, GitHub repositories, skills, experience, research work, internships, commit history, and source code.');
+    form.append('language', 'en');
+    form.append('response_format', 'verbose_json');
+    form.append('prompt', 'Ranveer Verma portfolio assistant. Questions about resume, projects, GitHub repositories, skills, experience, research work, internships, commit history, and source code.');
 
     const req = https.request({
       hostname: 'api.openai.com',
@@ -77,9 +47,8 @@ function callWhisper(audioBuffer: Buffer): Promise<{ transcript: string; languag
       res.on('data', c => data += c);
       res.on('end', () => {
         if (res.statusCode === 200) {
-          const json = JSON.parse(data) as { text: string; language: string };
-          const lang = json.language === 'hindi' ? 'hi-IN' : 'en-IN';
-          resolve({ transcript: json.text?.trim() ?? '', language: lang });
+          const json = JSON.parse(data) as { text: string };
+          resolve({ transcript: json.text?.trim() ?? '', language: 'en-IN' });
         } else {
           reject(new Error(`Whisper ${res.statusCode}: ${data}`));
         }
@@ -111,21 +80,14 @@ export class HybridSTTService extends EventEmitter implements STTAdapter {
     }
 
     this.emit('partial', sessionId, {
-      text: 'Processing...', confidence: 0, language: 'hi-IN', isFinal: false,
+      text: 'Processing...', confidence: 0, language: 'en-IN', isFinal: false,
     } as STTPartialPayload);
 
-    console.log(`[stt] ${audio.length} bytes → Sarvam${langHint ? ` (hint: ${langHint})` : ''}`);
+    console.log(`[stt] ${audio.length} bytes → Whisper`);
 
     try {
-      let result: { transcript: string; language: string };
-      try {
-        result = await callSarvam(audio, langHint);
-        console.log(`[stt] ✓ Sarvam: "${result.transcript}" [${result.language}]`);
-      } catch (sarvamErr) {
-        console.warn('[stt] Sarvam failed, trying Whisper:', sarvamErr);
-        result = await callWhisper(audio);
-        console.log(`[stt] ✓ Whisper: "${result.transcript}" [${result.language}]`);
-      }
+      const result = await callWhisper(audio);
+      console.log(`[stt] ✓ Whisper: "${result.transcript}" [${result.language}]`);
 
       const { transcript, language } = result;
 
