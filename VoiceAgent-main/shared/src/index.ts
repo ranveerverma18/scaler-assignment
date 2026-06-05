@@ -3,6 +3,7 @@
 export interface Chunk {
   text: string;
   source: "resume" | "github";
+  type: "education" | "experience" | "skills" | "projects" | "commits" | "readme" | "code";
   repo?: string;
   section?: string;
 }

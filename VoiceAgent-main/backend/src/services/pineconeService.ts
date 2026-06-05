@@ -27,6 +27,7 @@ export async function upsertChunks(
       metadata: {
         text: v.chunk.text,
         source: v.chunk.source,
+        type: v.chunk.type,
         repo: v.chunk.repo ?? "",
         section: v.chunk.section ?? "",
       },

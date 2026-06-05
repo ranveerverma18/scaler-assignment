@@ -1,5 +1,6 @@
 import dotenv from "dotenv";
-dotenv.config();
+import path from "path";
+dotenv.config({ path: path.join(__dirname, "../backend/.env") });
 
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
 import { loadResume } from "../backend/src/services/resumeLoader";
@@ -8,10 +9,42 @@ import { createEmbedding } from "../backend/src/services/embedService";
 import { upsertChunks } from "../backend/src/services/pineconeService";
 import type { Chunk } from "../shared/src/index";
 
-async function chunkText(text: string) {
+function parseResumeIntoSections(resumeText: string) {
+  const sections: Record<string, string> = {
+    education: "",
+    experience: "",
+    skills: "",
+    projects: "",
+  };
+
+  const lines = resumeText.split("\n");
+  let currentSection = "";
+
+  for (const line of lines) {
+    const lower = line.toLowerCase().trim();
+    
+    if (lower.includes("education") || lower.includes("academic")) {
+      currentSection = "education";
+    } else if (lower.includes("experience") || lower.includes("work") || lower.includes("employment")) {
+      currentSection = "experience";
+    } else if (lower.includes("skill") || lower.includes("technical") || lower.includes("technologies")) {
+      currentSection = "skills";
+    } else if (lower.includes("project") || lower.includes("portfolio")) {
+      currentSection = "projects";
+    }
+
+    if (currentSection && line.trim()) {
+      sections[currentSection] += line + "\n";
+    }
+  }
+
+  return sections;
+}
+
+async function chunkText(text: string, chunkSize = 400, chunkOverlap = 50) {
   const splitter = new RecursiveCharacterTextSplitter({
-    chunkSize: 1000,
-    chunkOverlap: 100,
+    chunkSize,
+    chunkOverlap,
   });
   return splitter.createDocuments([text]);
 }
@@ -21,17 +54,25 @@ async function main() {
 
   // ── Resume ───────────────────────────────────────────────────────────────
   const resumeText = await loadResume();
+  
+  // Parse resume into sections
+  const sections = parseResumeIntoSections(resumeText);
 
-  for (const doc of await chunkText(resumeText)) {
-    chunks.push({
-      text: doc.pageContent,
-      source: "resume",
-      section: "RESUME",
-    });
+  for (const [sectionType, sectionText] of Object.entries(sections)) {
+    if (!sectionText) continue;
+    
+    for (const doc of await chunkText(sectionText)) {
+      chunks.push({
+        text: doc.pageContent,
+        source: "resume",
+        type: sectionType as any,
+        section: sectionType.toUpperCase(),
+      });
+    }
   }
 
   // ── GitHub ───────────────────────────────────────────────────────────────
-  const repos = await loadGithubRepos("ranveerverma18");
+  const repos = await loadGithubRepos("kid-ye");
 
   for (const repo of repos) {
     if (repo.readme) {
@@ -39,6 +80,7 @@ async function main() {
         chunks.push({
           text: doc.pageContent,
           source: "github",
+          type: "readme",
           repo: repo.name,
           section: "README",
         });
@@ -50,6 +92,7 @@ async function main() {
         chunks.push({
           text: doc.pageContent,
           source: "github",
+          type: "readme",
           repo: repo.name,
           section: "CONTRIBUTING",
         });
@@ -61,6 +104,7 @@ async function main() {
         chunks.push({
           text: doc.pageContent,
           source: "github",
+          type: "commits",
           repo: repo.name,
           section: "COMMITS",
         });
@@ -72,6 +116,7 @@ async function main() {
         chunks.push({
           text: doc.pageContent,
           source: "github",
+          type: "code",
           repo: repo.name,
           section: `FILE:${file.name}`,
         });
@@ -98,9 +143,15 @@ async function main() {
 
   console.log("Uploading to Pinecone...");
 
-  await upsertChunks(vectors);
+  // Upload in batches of 100 to avoid payload size limits
+  const batchSize = 100;
+  for (let i = 0; i < vectors.length; i += batchSize) {
+    const batch = vectors.slice(i, i + batchSize);
+    console.log(`Uploading batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(vectors.length / batchSize)} (${batch.length} vectors)`);
+    await upsertChunks(batch);
+  }
 
-  console.log(`Uploaded ${vectors.length} vectors`);
+  console.log(`✅ Uploaded ${vectors.length} vectors`);
 }
 
 main().catch(console.error);

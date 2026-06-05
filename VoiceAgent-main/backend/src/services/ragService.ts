@@ -4,6 +4,7 @@ import { createEmbedding } from "./embedService";
 export interface RetrievedChunk {
   text: string;
   source: string;
+  type?: string;
   repo?: string;
   section?: string;
 }
@@ -57,7 +58,8 @@ function normalizeQuery(query: string): string {
 export const ragService = {
   async retrieve(
     query: string,
-    topK = 5
+    topK = 5,
+    filter?: { type?: string; source?: string; repo?: string }
   ): Promise<RetrievedChunk[]> {
     const t1 = Date.now();
     const normalized = normalizeQuery(query);
@@ -69,6 +71,7 @@ export const ragService = {
       vector: embedding,
       topK,
       includeMetadata: true,
+      filter: filter as any,
     });
     console.log(`[rag] Pinecone: ${Date.now() - t2}ms`);
 
@@ -76,6 +79,7 @@ export const ragService = {
       results.matches?.map(match => ({
         text: String(match.metadata?.text ?? ""),
         source: String(match.metadata?.source ?? ""),
+        type: String(match.metadata?.type ?? ""),
         repo: String(match.metadata?.repo ?? ""),
         section: String(match.metadata?.section ?? ""),
       })) ?? []

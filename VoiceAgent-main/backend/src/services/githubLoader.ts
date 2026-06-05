@@ -1,8 +1,17 @@
 import { Octokit } from "@octokit/rest";
 
-const octokit = new Octokit({
-  auth: process.env.GITHUB_TOKEN || undefined,
-});
+let octokit: Octokit | null = null;
+
+function getOctokit() {
+  if (!octokit) {
+    const token = process.env.GITHUB_TOKEN;
+    console.log(`[GitHub] Token loaded: ${token ? 'YES' : 'NO'}`);
+    octokit = new Octokit({
+      auth: token || undefined,
+    });
+  }
+  return octokit;
+}
 
 export interface RepoData {
   name: string;
@@ -17,8 +26,9 @@ export async function loadGithubRepos(
   username: string
 ): Promise<RepoData[]> {
 
+  const client = getOctokit();
   const reposResponse =
-    await octokit.repos.listForUser({
+    await client.repos.listForUser({
       username,
       per_page: 100,
     });
@@ -37,7 +47,7 @@ export async function loadGithubRepos(
 
       try {
         const readmeResponse =
-          await octokit.repos.getReadme({
+          await client.repos.getReadme({
             owner: username,
             repo: repo.name,
           });
@@ -52,7 +62,7 @@ export async function loadGithubRepos(
 
       try {
         const contributingResponse =
-          await octokit.repos.getContent({
+          await client.repos.getContent({
             owner: username,
             repo: repo.name,
             path: "CONTRIBUTING.md",
@@ -70,7 +80,7 @@ export async function loadGithubRepos(
 
       try {
         const contents =
-          await octokit.repos.getContent({
+          await client.repos.getContent({
             owner: username,
             repo: repo.name,
             path: "",
@@ -88,7 +98,7 @@ export async function loadGithubRepos(
           for (const file of sourceFiles) {
             try {
               const fileResponse =
-                await octokit.repos.getContent({
+                await client.repos.getContent({
                   owner: username,
                   repo: repo.name,
                   path: file.path,
@@ -113,7 +123,7 @@ export async function loadGithubRepos(
       } catch {}
 
       const commitsResponse =
-        await octokit.repos.listCommits({
+        await client.repos.listCommits({
           owner: username,
           repo: repo.name,
           per_page: 100,

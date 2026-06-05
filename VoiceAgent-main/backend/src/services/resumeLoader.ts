@@ -6,7 +6,7 @@ export async function loadResume(): Promise<string> {
   const resumePath = path.join(
     process.cwd(),
     "data",
-    "Ranveer_Verma_Resume.pdf"
+    "Yash_Gupta_Linkedin.pdf"
   );
 
   const pdfBuffer = fs.readFileSync(resumePath);
