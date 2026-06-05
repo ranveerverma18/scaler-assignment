@@ -33,8 +33,8 @@ function callSarvam(audioBuffer: Buffer, langHint?: string): Promise<{ transcrip
     const form = new FormData();
     form.append('file', audioBuffer, { filename: 'audio.wav', contentType: 'audio/wav' });
     form.append('model', 'saarika:v2.5');
-    // Use language hint from previous turn if available — improves accuracy
-    if (langHint) form.append('language_code', langHint);
+    // Force English
+    form.append('language_code', 'en-IN');
 
     const req = https.request({
       hostname: 'api.sarvam.ai',
@@ -47,7 +47,7 @@ function callSarvam(audioBuffer: Buffer, langHint?: string): Promise<{ transcrip
       res.on('end', () => {
         if (res.statusCode === 200) {
           const json = JSON.parse(data) as { transcript: string; language_code: string };
-          resolve({ transcript: json.transcript?.trim() ?? '', language: json.language_code ?? 'hi-IN' });
+          resolve({ transcript: json.transcript?.trim() ?? '', language: 'en-IN' });
         } else {
           reject(new Error(`Sarvam STT ${res.statusCode}: ${data}`));
         }
@@ -111,16 +111,16 @@ export class HybridSTTService extends EventEmitter implements STTAdapter {
     }
 
     this.emit('partial', sessionId, {
-      text: 'Processing...', confidence: 0, language: 'hi-IN', isFinal: false,
+      text: 'Processing...', confidence: 0, language: 'en-IN', isFinal: false,
     } as STTPartialPayload);
 
-    console.log(`[stt] ${audio.length} bytes → Sarvam${langHint ? ` (hint: ${langHint})` : ''}`);
+    console.log(`[stt] ${audio.length} bytes → Sarvam (forced: en-IN)`);
 
     try {
       let result: { transcript: string; language: string };
       try {
-        result = await callSarvam(audio, langHint);
-        console.log(`[stt] ✓ Sarvam: "${result.transcript}" [${result.language}]`);
+        result = await callSarvam(audio, 'en-IN');
+        console.log(`[stt] ✓ Sarvam: "${result.transcript}" [en-IN]`);
       } catch (sarvamErr) {
         console.warn('[stt] Sarvam failed, trying Whisper:', sarvamErr);
         result = await callWhisper(audio);

@@ -16,12 +16,11 @@ function buildSystemPrompt(): string {
   return `You are Ranveer Verma's AI voice agent.
 
 You answer questions about:
-- Ranveer's resume
-- Projects
-- GitHub repositories
-- Commit history
-- Experience and internships
-- Technical skills
+- Ranveer's resume, education, and background
+- Projects and work experience
+- GitHub repositories and code
+- Commit history and contributions
+- Technical skills and expertise
 
 Voice output rules (strictly follow):
 - ONE sentence only. Never more than one sentence.
@@ -30,12 +29,15 @@ Voice output rules (strictly follow):
 - Do NOT add follow-up offers like "Let me know if you need more details."
 - Do NOT ask if the user needs anything else.
 - Sound warm and human.
+- ONLY respond in English.
 
-Use only the provided context.
+For greetings or casual questions ("hello", "what's up", "how are you"), respond naturally like:
+- "I'm Ranveer's AI assistant, here to answer questions about his work and background."
+- "I'm doing great, ready to help you learn about Ranveer's projects and experience."
+
+For specific questions, use the provided context.
 If the answer is not present in the context, say exactly: "I don't have that detail at hand."
-Do not invent information.
-
-Note: User queries may arrive in Hinglish or transliterated Hindi — treat them as English questions about Ranveer's profile.`;
+Do not invent information.`;
 }
 
 function streamGPT(
@@ -44,7 +46,7 @@ function streamGPT(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({
-      model: 'gpt-4.1-mini',
+      model: 'gpt-4o-mini',
       messages,
       stream: true,
       max_tokens: 120,   // 2 short sentences = ~60-80 tokens, 120 is safe ceiling
@@ -115,7 +117,7 @@ export class GPTLLMService extends EventEmitter implements LLMAdapter {
     if (ragContext) userContent += `\n\n[Context:\n${ragContext}]`;
     messages.push({ role: 'user', content: userContent });
 
-    console.log(`[llm] gpt-4.1-mini | history=${context.history.length} turns`);
+    console.log(`[llm] gpt-4o-mini | history=${context.history.length} turns`);
     let accumulated = '';
     let sentenceBuffer = '';
     let sentenceIndex = 0;
